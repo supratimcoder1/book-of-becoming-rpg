@@ -1,57 +1,79 @@
-# BOB-003 — Pristine AI Dungeon Scripting Editor Baseline
+# BOB-003 — Pristine AI Dungeon Scripting and Scenario Baseline
 
 ## Capture record
 
 - Task: BOB-003
-- Evidence received: 2026-12-22 (Asia/Kolkata). Exact screenshot capture date was not separately stated.
+- Evidence received: 2026-12-22 and 2026-12-30 (Asia/Kolkata). Exact screenshot capture dates were not separately stated.
 - Source: user-provided screenshots and exact copied editor contents in the project conversation.
-- Environment shown: desktop AI Dungeon Scripting Editor.
-- Editor state visible in screenshots: top-level Saved indicator.
-- This archive records the editor template, not a deployed Book of Becoming implementation.
+- Environment shown: desktop AI Dungeon Scenario editor and Scripting Editor.
+- Scenario visibility shown: Private.
+- Editor state shown: Saved.
+- This archive records the pre-implementation editor and Scenario configuration; it is not a deployed Book of Becoming implementation.
 
-## Captured editor structure
+## Captured scripting editor structure
 
-The editor shows a Shared Library section and three modifier sections: Input, Context, and Output. The Library contains only commented examples; its sample constant/function are commented out. Input, Context and Output each contain a `modifier(text)` function and the final `modifier(text)` invocation.
+The Scripting Editor shows a Shared Library section and three modifier sections: Input, Context, and Output.
 
-- `editor-snapshot/Library.js`: exact copied Library contents.
-- `editor-snapshot/Input.js`: exact copied Input template.
-- `editor-snapshot/Context.js`: exact copied Context template, including `// @cache-compatible`.
-- `editor-snapshot/Output.js`: exact copied Output template.
+| File | Captured content |
+|---|---|
+| `editor-snapshot/Library.js` | Exact copied Library starter template; sample constant/function are commented out. |
+| `editor-snapshot/Input.js` | Exact copied Input starter template. |
+| `editor-snapshot/Context.js` | Exact copied Context starter template, including `// @cache-compatible`. |
+| `editor-snapshot/Output.js` | Exact copied Output starter template. |
+
+Input, Context and Output each define `const modifier = (text) => { ... }` and invoke `modifier(text)` as the final line. The templates demonstrate `text`, `history`, `state`, `state.memory`, `state.message`, placeholders, `storyCards`, Story Card helper functions, and `info` fields.
 
 ## Script Test and console observations
 
-The screenshots show a Script Test control for Input, Context and Output. The test pane contains a JSON input editor, a Submit button, and an Output area. The Console Log tab is also visible. The visible sample Input includes a `text` property and a `history` array containing action objects with `text`, `type`, and `rawText` fields. No Script Test was submitted in the captured session; the screenshot therefore proves the feature is present, not that any API behaviour has passed a test.
+The screenshots show Script Test for Input, Context and Output. The test pane contains a JSON input editor, Submit button, and Output area. Console Log is also visible. The default sample Input includes `text`, `history`, `storyCards`, `info`, and `state` data.
 
-The screenshots show:
+No Script Test was submitted in the captured session. The screenshots establish that the test interface is available, not that any API behaviour has passed.
 
-- Library selected in the first image.
-- Input selected with the top of the template in the second image and the lower portion in the third image.
-- Context selected in the fourth image; `// @cache-compatible` is visible.
-- Output selected in the fifth image.
+## Scenario editor configuration observations
 
-The user stated that the uncaptured lower portions of the other sections match the lower part visible in the Input screenshot. The exact copied source text in `editor-snapshot/` is the stronger source for each section.
+See `SCENARIO-EDITOR-ADDENDUM.md` and the corresponding screenshots in `screenshots/`.
 
-## What the template documents
+- Opening type: Story.
+- Story opening: blank; counter shows `0 / 4000`.
+- No additional Plot Component cards are visible in the captured Plot view.
+- Story Cards tab shows `0`; the visible New Story Card dialog is blank and no card was created.
+- Scenario `Enable scripts` toggle is ON.
+- The lower list in the Scripts tab says there are no separately attached Adventure Scripts. This is distinct from the Scenario's own four-section scripting editor captured above. Current Latitude documentation distinguishes Scenario scripts written in the editor from separately attachable Adventure Scripts.
+- Details view shows Private visibility, a cover image, and unpopulated Title, Description, Tags and Markdown description fields (placeholder text is not a saved value).
 
-- Library declarations are intended to be available in modifier scripts.
-- Input, Context and Output use `const modifier = (text) => { ... }` and end with `modifier(text)`.
-- The templates demonstrate access to `text`, `history`, `state`, `state.memory`, `state.message`, placeholders, `storyCards`, Story Card helper functions, and `info` fields.
-- Context includes the `@cache-compatible` annotation and a note that cache-efficient models require text to be appended after existing context.
-- The Context template comments identify `info.memoryLength` as deprecated and `info.contextTokens` as the replacement.
-- The Input template contains a commented `return { stop: true }` example. This is a sample comment, not evidence that it is safe or appropriate for the project's command parser.
+## Important distinction: Scenario scripts versus attached Adventure Scripts
 
-## Not captured — still required to close BOB-003
+The empty attached-Scripts list does not mean the Scenario's own scripting editor is absent or disabled. Scenario code is entered in the four-section editor and runs in Adventures created from that Scenario. Separately published or reusable Adventure Scripts can be attached from the Scripts tab. The current official guide describes these as separate mechanisms.
 
-The screenshots and script text do not establish the Scenario's Plot Components or runtime settings. Still capture:
+## Test input fixture
 
-1. AI Instructions, Plot Essentials, Author's Note and Story Summary, including whether each is absent or contains text.
-2. Auto Summarization and Memory Bank settings.
-3. Selected story model and actual context limit, if exposed in the UI.
-4. Whether scripts are enabled for the Scenario.
-5. Exact Scenario/editor version or UI build identifier, if exposed.
+`script-test-input.json` preserves the JSON payload supplied for Script Test. It is an input fixture, not a test result. No pass/fail status is claimed.
 
-Do not infer these settings from the Scripting Editor screenshots.
+The fixture contains `info.storyModel`. The current scripting reference documents `info.storyModel` for Context and Output, not Input. It documents `info.contextTokens` and `info.maxChars` for Context, and `info.emptyOutputReason` for Output. Build hook-specific test payloads; do not assume every `info` property exists in every hook.
 
-## Safety and scope
+## Not captured — assigned to BOB-023 / Scenario configuration verification
 
-No project code was pasted into the editor as part of this capture. No Script Test was submitted and no live adventure behaviour was tested. This is evidence capture only. Keep this baseline immutable; future deployments belong in the normal source files and release archive.
+The Scenario editor screenshots do not show the Adventure's Gameplay → Models → Memory System or account-level Gameplay settings. These remain to be captured and verified under BOB-023:
+
+- Auto Summarization.
+- Memory Bank.
+- Optimized Context for the selected model.
+- Selected story model and actual context length.
+- Account-level Gameplay → Allow Scripts.
+
+No editor build/version identifier is visible in the supplied screenshots; record it only if the UI exposes one.
+
+## Test status
+
+- Editor source snapshots: captured.
+- Scenario Plot / Story Cards / Scripts / Details views: captured.
+- Script Test submitted: no.
+- Live Adventure runtime test: no.
+- BOB-005 API behaviour: not yet verified.
+
+## Official references checked 2026-12-30
+
+- Scripting: https://help.voyage.io/scripting
+- Plot Components: https://help.voyage.io/faq/plot-components
+- Context assembly: https://help.voyage.io/faq/what-goes-into-the-context-sent-to-the-ai
+- System settings: https://help.voyage.io/understanding-settings

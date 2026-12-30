@@ -1,0 +1,49 @@
+{
+  "text": "This is a an example",
+  "history": [
+    {
+      "text": "A first history line",
+      "type": "story",
+      "rawText": "A first history line"
+    },
+    {
+      "text": "A second history line",
+      "type": "story",
+      "rawText": "A second history line"
+    }
+  ],
+  "storyCards": [
+    {
+      "id": "1",
+      "keys": "exampleKey",
+      "entry": "exampleEntry",
+      "type": "exampleType"
+    }
+  ],
+  "info": {
+    "actionCount": 1,
+    "characters": ["character1", "character2"],
+    "storyModel": {
+      "name": "Dynamic Small",
+      "version": "1.0.0"
+    }
+  },
+  "state": {
+    "key": "value",
+    "memory": {
+      "context": "This is the memory",
+      "authorsNote": "This is the authors note"
+    },
+    "message": "Hello Player",
+    "placeholders": [
+      { "question": "What is your class?", "answer": "Cleric" },
+      { "question": "character.name", "answer": "Elara" },
+      { "question": "character.gender", "answer": "female" },
+      { "question": "character.pronoun.they", "answer": "she" },
+      { "question": "character.pronoun.them", "answer": "her" },
+      { "question": "character.pronoun.their", "answer": "her" },
+      { "question": "character.pronoun.theirs", "answer": "hers" },
+      { "question": "character.pronoun.themselves", "answer": "herself" }
+    ]
+  }
+}
