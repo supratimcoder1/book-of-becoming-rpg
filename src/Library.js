@@ -4,6 +4,7 @@
  * BOB-006: establish the RPG-owned state namespace.
  * BOB-007: version the RPG state and guard unsupported schemas.
  * BOB-008: add small, non-mutating validation/read helpers for later systems.
+ * BOB-009: add deterministic monotonic ID allocation for subsystem-owned counters.
  *
  * The RPG owns only state.rpg. Never replace or repurpose platform-owned
  * state fields such as memory, message, or placeholders.
@@ -71,6 +72,63 @@ function bobReadOwnInteger(record, key, min, max) {
   if (!bobHasOwn(record, key)) return null;
   if (!bobIsSafeIntegerInRange(record[key], min, max)) return null;
   return record[key];
+}
+
+/**
+ * Allocate a deterministic, monotonically increasing ID.
+ *
+ * The caller supplies the counter record owned by its subsystem. This helper
+ * does not choose or add fields to state.rpg and does not change schema v1.
+ * Missing own counters start at zero; each successful allocation increments
+ * the counter before returning an ID. Invalid counters never get repaired.
+ *
+ * Example: bobAllocateId(state.rpg.entities.counters, 'person', 'ent')
+ *          -> { ok: true, id: 'ent-000001', value: 1, ... }
+ *
+ * IDs are monotonic within the persisted counter history. Adventure undo/retry
+ * may restore an earlier state snapshot, so this helper cannot promise global
+ * uniqueness across branches that the platform later discards or replays.
+ */
+function bobAllocateId(counterRecord, counterKey, prefix) {
+  if (!bobIsRecord(counterRecord)) {
+    return { ok: false, id: null, value: null, reason: 'invalid-counter-record' };
+  }
+
+  if (
+    typeof counterKey !== 'string' ||
+    !/^[a-z][a-zA-Z0-9_]{0,31}$/.test(counterKey)
+  ) {
+    return { ok: false, id: null, value: null, reason: 'invalid-counter-key' };
+  }
+
+  if (
+    typeof prefix !== 'string' ||
+    !/^[a-z][a-z0-9-]{0,15}$/.test(prefix)
+  ) {
+    return { ok: false, id: null, value: null, reason: 'invalid-id-prefix' };
+  }
+
+  const current = bobHasOwn(counterRecord, counterKey)
+    ? counterRecord[counterKey]
+    : 0;
+
+  if (!Number.isSafeInteger(current) || current < 0) {
+    return { ok: false, id: null, value: null, reason: 'invalid-counter-value' };
+  }
+
+  if (current >= Number.MAX_SAFE_INTEGER) {
+    return { ok: false, id: null, value: null, reason: 'counter-exhausted' };
+  }
+
+  const next = current + 1;
+  counterRecord[counterKey] = next;
+
+  return {
+    ok: true,
+    id: `${prefix}-${String(next).padStart(6, '0')}`,
+    value: next,
+    reason: null
+  };
 }
 
 function bobCreateInitialRpgState() {
@@ -155,8 +213,6 @@ function bobInitializeRpgState(state) {
       reason: 'unsupported-future-schema'
     };
   } else if (storedVersion !== BOB_RPG_SCHEMA_VERSION) {
-    // Currently unreachable for non-negative integers, but keeps the
-    // compatibility policy explicit if supported versions change later.
     return {
       ok: false,
       changed: false,

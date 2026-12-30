@@ -9,6 +9,8 @@
 - Expanded state initialization regression coverage for migration, idempotency, domain repair, and non-mutation of incompatible future saves.
 - BOB-008: added pure defensive helpers for own-property checks and non-coercive string, number, and bounded-integer validation.
 - Expanded deterministic tests for invalid values, inherited properties, length/range rejection, and read-only behaviour.
+- BOB-009: added deterministic, subsystem-owned monotonic ID allocation with safe-integer exhaustion and non-mutating failure handling.
+- Expanded regression coverage for ID sequences, independent prefixes, inherited/malformed counters, overflow, and failure non-mutation.
 
 ## 0.1.0-dev — 2026-11-23
 

@@ -1,0 +1,2 @@
+- BOB-009: added deterministic, subsystem-owned monotonic ID allocation with safe-integer exhaustion and non-mutating failure handling.
+- Expanded regression coverage for ID sequences, independent prefixes, inherited/malformed counters, overflow, and failure non-mutation.
