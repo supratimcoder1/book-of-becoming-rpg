@@ -1,21 +1,29 @@
-/*
- * THE BOOK OF BECOMING — Input modifier
- *
- * BOB-006 / BOB-007: initialize and version-guard the RPG state namespace
- * before allowing the player's action to proceed.
- */
+/* THE BOOK OF BECOMING — Input modifier (BOB-010) */
 const modifier = (text) => {
-  const result = bobInitializeRpgState(state);
+  const init = bobInitializeRpgState(state);
+  if (!init.ok) {
+    if (typeof log === 'function') log({ task: 'BOB-010', event: 'state-initialization-failed', reason: init.reason });
+    return { text };
+  }
 
-  // During development, make incompatible or invalid saved state visible.
-  // Do not silently rewrite it or attempt to downgrade it.
-  if (!result.ok && typeof log === 'function') {
-    log({
-      task: 'BOB-007',
-      event: 'state-initialization-failed',
-      reason: result.reason,
-      schemaVersion: result.schemaVersion
-    });
+  const rpg = state.rpg;
+  const previous = bobIsRecord(rpg.runtime.pendingInscription) ? rpg.runtime.pendingInscription : null;
+  const actionCount = info && Number.isSafeInteger(info.actionCount) ? info.actionCount : null;
+
+  if (bobDetectBookInstruction(text)) {
+    rpg.runtime.pendingInscription = {
+      actionText: String(text).slice(0, 4000),
+      actionCount,
+      awaitingClarification: false,
+      clarificationAnswer: ''
+    };
+  } else if (previous && previous.awaitingClarification && !/\b(?:cancel|never mind|nevermind|forget it|stop the inscription)\b/i.test(String(text))) {
+    previous.clarificationAnswer = String(text).slice(0, 2000);
+    previous.actionCount = actionCount;
+    previous.awaitingClarification = false;
+    rpg.runtime.pendingInscription = previous;
+  } else {
+    bobClearPendingInscription(rpg);
   }
 
   return { text };
