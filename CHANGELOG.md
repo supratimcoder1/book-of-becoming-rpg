@@ -2,6 +2,9 @@
 
 ## Unreleased — V0.1 Core Foundation
 
+- BOB-006: added the RPG-owned `state.rpg` namespace initializer in the shared Library and invoked it from Input.
+- Added deterministic tests for initialization, idempotency, preservation of existing data, malformed-state repair, and Input integration.
+- Kept the initial root schema intentionally minimal; detailed gameplay schemas and explicit schema-version compatibility remain separate tasks.
 - BOB-007: added RPG state schema version 1, migration from unversioned BOB-006 state, and fail-safe guards for invalid or future schema versions.
 - Expanded state initialization regression coverage for migration, idempotency, domain repair, and non-mutation of incompatible future saves.
 
