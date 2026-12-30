@@ -1,0 +1,2 @@
+- BOB-008: added pure defensive helpers for own-property checks and non-coercive string, number, and bounded-integer validation.
+- Expanded deterministic tests for invalid values, inherited properties, length/range rejection, and read-only behaviour.
