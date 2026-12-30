@@ -1,19 +1,20 @@
 /*
  * THE BOOK OF BECOMING — Input modifier
  *
- * BOB-006: initialize the RPG state namespace on every player action.
- * Initialization is idempotent, does not parse commands, and does not
- * change the player's submitted text.
+ * BOB-006 / BOB-007: initialize and version-guard the RPG state namespace
+ * before allowing the player's action to proceed.
  */
 const modifier = (text) => {
   const result = bobInitializeRpgState(state);
 
-  // Keep failures visible during development without affecting normal input.
+  // During development, make incompatible or invalid saved state visible.
+  // Do not silently rewrite it or attempt to downgrade it.
   if (!result.ok && typeof log === 'function') {
     log({
-      task: 'BOB-006',
+      task: 'BOB-007',
       event: 'state-initialization-failed',
-      reason: result.reason
+      reason: result.reason,
+      schemaVersion: result.schemaVersion
     });
   }
 

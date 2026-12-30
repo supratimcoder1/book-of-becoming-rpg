@@ -16,50 +16,50 @@ function loadLibrary(extra = {}) {
   return sandbox;
 }
 
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+let passed = 0;
+let failed = 0;
+
 function test(name, fn) {
   try {
     fn();
+    passed += 1;
     process.stdout.write(`PASS ${name}\n`);
   } catch (error) {
+    failed += 1;
     process.stderr.write(`FAIL ${name}\n${error.stack}\n`);
-    process.exitCode = 1;
   }
 }
 
-test('creates missing RPG namespace and all V0.1 domain containers', () => {
-  const state = { memory: { context: 'keep me' }, placeholders: [{ question: 'class', answer: 'Cleric' }] };
+test('creates a missing RPG namespace with schema version 1 and all six domains', () => {
+  const state = {
+    memory: { context: 'keep me' },
+    placeholders: [{ question: 'class', answer: 'Cleric' }]
+  };
   const sandbox = loadLibrary();
   const result = sandbox.bobInitializeRpgState(state);
 
   assert.equal(result.ok, true);
-  assert.equal(result.changed, true);
   assert.equal(result.created, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(state.rpg)), {
+  assert.equal(result.migrated, false);
+  assert.equal(result.schemaVersion, 1);
+  assert.deepEqual(plain(state.rpg), {
+    schemaVersion: 1,
     player: {}, world: {}, entities: {}, inventory: {}, quests: {}, reality: {}
   });
   assert.equal(state.memory.context, 'keep me');
   assert.equal(state.placeholders[0].answer, 'Cleric');
 });
 
-test('repeated initialization is idempotent', () => {
-  const state = {};
-  const sandbox = loadLibrary();
-  sandbox.bobInitializeRpgState(state);
-  const before = JSON.stringify(state.rpg);
-  const result = sandbox.bobInitializeRpgState(state);
-
-  assert.equal(result.ok, true);
-  assert.equal(result.changed, false);
-  assert.equal(result.created, false);
-  assert.equal(JSON.stringify(state.rpg), before);
-});
-
-test('preserves populated known containers and unknown extension keys', () => {
+test('migrates an unversioned BOB-006 root and preserves existing player/world data', () => {
   const state = {
     rpg: {
-      player: { name: 'Elara', custom: { marker: 7 } },
-      world: { currentLocationId: 'loc-001' },
-      customExtension: { enabled: true }
+      player: { name: 'Elara', attributes: { strength: 12 } },
+      world: { currentLocationId: 'loc-test' },
+      extension: { marker: true }
     }
   };
   const playerRef = state.rpg.player;
@@ -68,69 +68,142 @@ test('preserves populated known containers and unknown extension keys', () => {
   const result = sandbox.bobInitializeRpgState(state);
 
   assert.equal(result.ok, true);
-  assert.equal(result.changed, true); // Four missing domain containers were added.
+  assert.equal(result.migrated, true);
+  assert.equal(result.changed, true);
+  assert.equal(state.rpg.schemaVersion, 1);
   assert.equal(state.rpg.player, playerRef);
   assert.equal(state.rpg.world, worldRef);
-  assert.equal(state.rpg.player.name, 'Elara');
-  assert.equal(state.rpg.world.currentLocationId, 'loc-001');
-  assert.deepEqual(state.rpg.customExtension, { enabled: true });
-  for (const key of ['entities', 'inventory', 'quests', 'reality']) {
-    assert.equal(JSON.stringify(state.rpg[key]), '{}');
-  }
+  assert.deepEqual(plain(state.rpg.player), { name: 'Elara', attributes: { strength: 12 } });
+  assert.deepEqual(plain(state.rpg.world), { currentLocationId: 'loc-test' });
+  assert.deepEqual(plain(state.rpg.extension), { marker: true });
+  assert.deepEqual(plain(state.rpg.entities), {});
+  assert.deepEqual(plain(state.rpg.inventory), {});
+  assert.deepEqual(plain(state.rpg.quests), {});
+  assert.deepEqual(plain(state.rpg.reality), {});
 });
 
-test('repairs malformed known containers without replacing valid data', () => {
+test('migrates explicit schema version 0', () => {
+  const state = { rpg: { schemaVersion: 0, player: { name: 'Elara' } } };
+  const result = loadLibrary().bobInitializeRpgState(state);
+  assert.equal(result.ok, true);
+  assert.equal(result.migrated, true);
+  assert.equal(state.rpg.schemaVersion, 1);
+  assert.equal(state.rpg.player.name, 'Elara');
+  assert.deepEqual(plain(state.rpg.world), {});
+});
+
+test('version 1 initialization is idempotent', () => {
+  const state = { rpg: { schemaVersion: 1, player: { name: 'Elara' } } };
+  const sandbox = loadLibrary();
+  const first = sandbox.bobInitializeRpgState(state);
+  const afterFirst = JSON.stringify(state.rpg);
+  const second = sandbox.bobInitializeRpgState(state);
+
+  assert.equal(first.ok, true);
+  assert.equal(first.changed, true); // Adds the five missing containers.
+  assert.equal(first.migrated, false);
+  assert.equal(second.ok, true);
+  assert.equal(second.changed, false);
+  assert.equal(second.migrated, false);
+  assert.equal(JSON.stringify(state.rpg), afterFirst);
+});
+
+test('repairs malformed domain containers under supported schema v1', () => {
   const state = {
-    unrelated: 'untouched',
     rpg: {
+      schemaVersion: 1,
       player: { name: 'Elara' },
       world: null,
-      entities: ['not', 'an object'],
-      inventory: { items: ['old item'] },
+      entities: ['invalid'],
+      inventory: { items: ['kept'] },
       quests: false,
-      reality: { inscriptions: ['existing inscription'] },
-      extensionValue: 42
+      reality: { inscriptions: ['kept inscription'] },
+      customExtension: 'preserve'
     }
   };
-  const sandbox = loadLibrary();
-  const result = sandbox.bobInitializeRpgState(state);
+  const result = loadLibrary().bobInitializeRpgState(state);
 
   assert.equal(result.ok, true);
   assert.equal(result.changed, true);
-  assert.equal(JSON.stringify(state.rpg.world), '{}');
-  assert.equal(JSON.stringify(state.rpg.entities), '{}');
-  assert.equal(JSON.stringify(state.rpg.quests), '{}');
+  assert.equal(state.rpg.schemaVersion, 1);
   assert.equal(state.rpg.player.name, 'Elara');
-  assert.deepEqual(state.rpg.inventory.items, ['old item']);
-  assert.deepEqual(state.rpg.reality.inscriptions, ['existing inscription']);
-  assert.equal(state.rpg.extensionValue, 42);
-  assert.equal(state.unrelated, 'untouched');
+  assert.deepEqual(plain(state.rpg.world), {});
+  assert.deepEqual(plain(state.rpg.entities), {});
+  assert.deepEqual(plain(state.rpg.quests), {});
+  assert.deepEqual(plain(state.rpg.inventory), { items: ['kept'] });
+  assert.deepEqual(plain(state.rpg.reality), { inscriptions: ['kept inscription'] });
+  assert.equal(state.rpg.customExtension, 'preserve');
 });
 
-test('replaces an invalid RPG root but preserves unrelated platform state', () => {
-  const memory = { context: 'unchanged' };
-  const state = { rpg: 'corrupt', memory, message: 'hello', custom: 9 };
-  const sandbox = loadLibrary();
-  const result = sandbox.bobInitializeRpgState(state);
+test('does not mutate any part of a future-version RPG state', () => {
+  const state = {
+    rpg: {
+      schemaVersion: 2,
+      player: { name: 'Future Elara', futureField: { nested: true } },
+      world: { futureWorldShape: ['do not touch'] },
+      extension: 99
+    },
+    memory: { context: 'preserve platform state' }
+  };
+  const before = JSON.stringify(state);
+  const result = loadLibrary().bobInitializeRpgState(state);
 
+  assert.equal(result.ok, false);
+  assert.equal(result.changed, false);
+  assert.equal(result.reason, 'unsupported-future-schema');
+  assert.equal(result.schemaVersion, 2);
+  assert.equal(JSON.stringify(state), before);
+});
+
+test('rejects invalid schema versions without mutating the RPG state', () => {
+  for (const invalidVersion of [null, '1', 1.5, -1, true]) {
+    const state = { rpg: { schemaVersion: invalidVersion, player: { name: 'Elara' } } };
+    const before = JSON.stringify(state);
+    const result = loadLibrary().bobInitializeRpgState(state);
+    assert.equal(result.ok, false, `expected rejection for ${String(invalidVersion)}`);
+    assert.equal(result.changed, false);
+    assert.equal(result.reason, 'invalid-schema-version');
+    assert.equal(JSON.stringify(state), before);
+  }
+});
+
+test('preserves unknown extension keys during unversioned migration', () => {
+  const state = {
+    rpg: {
+      player: {}, world: {},
+      customDomain: { nested: { keep: 'yes' } },
+      customFlag: true
+    }
+  };
+  const result = loadLibrary().bobInitializeRpgState(state);
   assert.equal(result.ok, true);
-  assert.equal(result.created, true);
-  assert.equal(state.memory, memory);
-  assert.equal(state.memory.context, 'unchanged');
-  assert.equal(state.message, 'hello');
-  assert.equal(state.custom, 9);
-  assert.equal(typeof state.rpg.player, 'object');
+  assert.equal(state.rpg.schemaVersion, 1);
+  assert.deepEqual(plain(state.rpg.customDomain), { nested: { keep: 'yes' } });
+  assert.equal(state.rpg.customFlag, true);
 });
 
-test('returns a safe failure for a non-object platform state', () => {
-  const sandbox = loadLibrary();
-  const result = sandbox.bobInitializeRpgState(null);
+test('returns safe failure for non-object platform state', () => {
+  const result = loadLibrary().bobInitializeRpgState(null);
   assert.equal(result.ok, false);
   assert.equal(result.changed, false);
   assert.equal(result.reason, 'invalid-platform-state');
 });
 
-test('Input modifier initializes RPG state and returns input unchanged', () => {
+test('replaces an invalid RPG root but preserves platform-owned state', () => {
+  const memory = { context: 'unchanged' };
+  const state = { rpg: 'corrupt', memory, message: 'hello', placeholders: [] };
+  const result = loadLibrary().bobInitializeRpgState(state);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.created, true);
+  assert.equal(state.rpg.schemaVersion, 1);
+  assert.equal(state.memory, memory);
+  assert.equal(state.memory.context, 'unchanged');
+  assert.equal(state.message, 'hello');
+  assert.deepEqual(state.placeholders, []);
+});
+
+test('Input modifier initializes versioned state and leaves player text unchanged', () => {
   const logs = [];
   const state = { memory: { context: 'test' } };
   const sandbox = loadLibrary({
@@ -142,9 +215,10 @@ test('Input modifier initializes RPG state and returns input unchanged', () => {
 
   assert.equal(returned.text, 'player action');
   assert.equal(returned.stop, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(state.rpg)), {
-    player: {}, world: {}, entities: {}, inventory: {}, quests: {}, reality: {}
-  });
+  assert.equal(state.rpg.schemaVersion, 1);
   assert.equal(state.memory.context, 'test');
   assert.deepEqual(logs, []);
 });
+
+process.stdout.write(`\n${passed} passed, ${failed} failed\n`);
+if (failed > 0) process.exitCode = 1;
