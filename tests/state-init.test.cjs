@@ -100,7 +100,7 @@ test('version 1 initialization is idempotent', () => {
   const second = sandbox.bobInitializeRpgState(state);
 
   assert.equal(first.ok, true);
-  assert.equal(first.changed, true); // Adds the five missing containers.
+  assert.equal(first.changed, true);
   assert.equal(first.migrated, false);
   assert.equal(second.ok, true);
   assert.equal(second.changed, false);
@@ -218,6 +218,80 @@ test('Input modifier initializes versioned state and leaves player text unchange
   assert.equal(state.rpg.schemaVersion, 1);
   assert.equal(state.memory.context, 'test');
   assert.deepEqual(logs, []);
+});
+
+// BOB-008 validation-helper tests.
+test('bobHasOwn accepts own properties and rejects inherited properties', () => {
+  const sandbox = loadLibrary();
+  const object = Object.create({ inherited: 'no' });
+  object.own = 'yes';
+  assert.equal(sandbox.bobHasOwn(object, 'own'), true);
+  assert.equal(sandbox.bobHasOwn(object, 'inherited'), false);
+  assert.equal(sandbox.bobHasOwn([], 'length'), false);
+  assert.equal(sandbox.bobHasOwn(null, 'x'), false);
+});
+
+test('bobIsNonEmptyString accepts text but rejects empty, whitespace, and non-strings', () => {
+  const sandbox = loadLibrary();
+  assert.equal(sandbox.bobIsNonEmptyString(' Book '), true);
+  assert.equal(sandbox.bobIsNonEmptyString(''), false);
+  assert.equal(sandbox.bobIsNonEmptyString('   '), false);
+  assert.equal(sandbox.bobIsNonEmptyString(12), false);
+  assert.equal(sandbox.bobIsNonEmptyString(null), false);
+});
+
+test('bobIsFiniteNumber rejects coercible and non-finite values', () => {
+  const sandbox = loadLibrary();
+  assert.equal(sandbox.bobIsFiniteNumber(0), true);
+  assert.equal(sandbox.bobIsFiniteNumber(-2.5), true);
+  assert.equal(sandbox.bobIsFiniteNumber(NaN), false);
+  assert.equal(sandbox.bobIsFiniteNumber(Infinity), false);
+  assert.equal(sandbox.bobIsFiniteNumber('12'), false);
+  assert.equal(sandbox.bobIsFiniteNumber(true), false);
+});
+
+test('bobIsSafeIntegerInRange accepts inclusive boundaries and rejects invalid values/bounds', () => {
+  const sandbox = loadLibrary();
+  assert.equal(sandbox.bobIsSafeIntegerInRange(0, 0, 5), true);
+  assert.equal(sandbox.bobIsSafeIntegerInRange(5, 0, 5), true);
+  assert.equal(sandbox.bobIsSafeIntegerInRange(6, 0, 5), false);
+  assert.equal(sandbox.bobIsSafeIntegerInRange(1.5, 0, 5), false);
+  assert.equal(sandbox.bobIsSafeIntegerInRange('2', 0, 5), false);
+  assert.equal(sandbox.bobIsSafeIntegerInRange(2, 3, 1), false);
+  assert.equal(sandbox.bobIsSafeIntegerInRange(2, 0.5, 5), false);
+});
+
+test('bobReadOwnString trims valid text and rejects missing, inherited, empty, wrong-type, and overlong values', () => {
+  const sandbox = loadLibrary();
+  const record = Object.create({ inherited: 'not readable' });
+  record.name = '  Elara  ';
+  record.empty = '   ';
+  record.long = '12345';
+  record.number = 123;
+
+  assert.equal(sandbox.bobReadOwnString(record, 'name', 10), 'Elara');
+  assert.equal(sandbox.bobReadOwnString(record, 'long', 4), null);
+  assert.equal(sandbox.bobReadOwnString(record, 'empty'), null);
+  assert.equal(sandbox.bobReadOwnString(record, 'number'), null);
+  assert.equal(sandbox.bobReadOwnString(record, 'missing'), null);
+  assert.equal(sandbox.bobReadOwnString(record, 'inherited'), null);
+  assert.equal(sandbox.bobReadOwnString(record, 'name', 0), null);
+  assert.equal(record.name, '  Elara  ');
+});
+
+test('bobReadOwnInteger accepts zero and boundaries without coercion or clamping', () => {
+  const sandbox = loadLibrary();
+  const record = { hp: 0, gold: 10, decimal: 1.5, text: '10', negative: -1, tooHigh: 11 };
+
+  assert.equal(sandbox.bobReadOwnInteger(record, 'hp', 0, 10), 0);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'gold', 0, 10), 10);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'decimal', 0, 10), null);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'text', 0, 10), null);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'negative', 0, 10), null);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'tooHigh', 0, 10), null);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'missing', 0, 10), null);
+  assert.equal(sandbox.bobReadOwnInteger(record, 'hp', 5, 1), null);
+  assert.deepEqual(plain(record), { hp: 0, gold: 10, decimal: 1.5, text: '10', negative: -1, tooHigh: 11 });
 });
 
 process.stdout.write(`\n${passed} passed, ${failed} failed\n`);

@@ -7,6 +7,8 @@
 - Kept the initial root schema intentionally minimal; detailed gameplay schemas and explicit schema-version compatibility remain separate tasks.
 - BOB-007: added RPG state schema version 1, migration from unversioned BOB-006 state, and fail-safe guards for invalid or future schema versions.
 - Expanded state initialization regression coverage for migration, idempotency, domain repair, and non-mutation of incompatible future saves.
+- BOB-008: added pure defensive helpers for own-property checks and non-coercive string, number, and bounded-integer validation.
+- Expanded deterministic tests for invalid values, inherited properties, length/range rejection, and read-only behaviour.
 
 ## 0.1.0-dev — 2026-11-23
 

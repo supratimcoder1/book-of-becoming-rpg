@@ -3,6 +3,7 @@
  *
  * BOB-006: establish the RPG-owned state namespace.
  * BOB-007: version the RPG state and guard unsupported schemas.
+ * BOB-008: add small, non-mutating validation/read helpers for later systems.
  *
  * The RPG owns only state.rpg. Never replace or repurpose platform-owned
  * state fields such as memory, message, or placeholders.
@@ -12,6 +13,64 @@ const BOB_RPG_SCHEMA_VERSION = 1;
 
 function bobIsRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Return true only for an own property on a plain record-like object. */
+function bobHasOwn(record, key) {
+  return bobIsRecord(record) &&
+    typeof key === 'string' &&
+    Object.prototype.hasOwnProperty.call(record, key);
+}
+
+/** Check for non-empty text without coercing other value types. */
+function bobIsNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/** Check a number without coercing numeric strings, null, or booleans. */
+function bobIsFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Validate a safe integer inside an inclusive range. */
+function bobIsSafeIntegerInRange(value, min, max) {
+  return Number.isSafeInteger(value) &&
+    Number.isSafeInteger(min) &&
+    Number.isSafeInteger(max) &&
+    min <= max &&
+    value >= min &&
+    value <= max;
+}
+
+/**
+ * Read and trim an own string property.
+ * Returns null when absent, inherited, empty, the wrong type, or too long.
+ * maxLength is optional and measured in JavaScript UTF-16 code units.
+ */
+function bobReadOwnString(record, key, maxLength) {
+  if (!bobHasOwn(record, key)) return null;
+  if (maxLength !== undefined && (!Number.isSafeInteger(maxLength) || maxLength < 1)) {
+    return null;
+  }
+
+  const value = record[key];
+  if (typeof value !== 'string') return null;
+
+  const normalized = value.trim();
+  if (normalized.length === 0) return null;
+  if (maxLength !== undefined && normalized.length > maxLength) return null;
+
+  return normalized;
+}
+
+/**
+ * Read an own integer property inside an inclusive range.
+ * Returns null rather than coercing or clamping invalid data.
+ */
+function bobReadOwnInteger(record, key, min, max) {
+  if (!bobHasOwn(record, key)) return null;
+  if (!bobIsSafeIntegerInRange(record[key], min, max)) return null;
+  return record[key];
 }
 
 function bobCreateInitialRpgState() {
@@ -65,7 +124,7 @@ function bobInitializeRpgState(state) {
   }
 
   const rpg = state.rpg;
-  const hasSchemaVersion = Object.prototype.hasOwnProperty.call(rpg, 'schemaVersion');
+  const hasSchemaVersion = bobHasOwn(rpg, 'schemaVersion');
   const storedVersion = rpg.schemaVersion;
   let migrated = false;
 
