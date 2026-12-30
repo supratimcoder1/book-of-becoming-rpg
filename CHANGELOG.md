@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — V0.1 Core Foundation
+
+- BOB-006: added the RPG-owned `state.rpg` namespace initializer in the shared Library and invoked it from Input.
+- Added deterministic tests for initialization, idempotency, preservation of existing data, malformed-state repair, and Input integration.
+- Kept the initial root schema intentionally minimal; detailed gameplay schemas and explicit schema-version compatibility remain separate tasks.
+
 ## 0.1.0-dev — 2026-11-23
 
 - Expanded V0.1 scope to include version-controlled AI Instructions, Plot Essentials, Author's Note, Story Card templates, and scenario configuration.
