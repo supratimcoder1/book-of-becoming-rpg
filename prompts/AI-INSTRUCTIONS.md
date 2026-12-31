@@ -14,48 +14,44 @@ The appended Engine-Verified World Records are authoritative. Preserve IDs, name
 
 ## Structured inscription output
 
-When the Context script supplies a structured inscription handoff, produce
-exactly one complete, valid JSON object and nothing else.
+When the Context script supplies a Book event handoff, return exactly
+one compact, valid JSON object and nothing else.
 
-Do not include narrative prose, Markdown, code fences, delimiter markers,
-empty arrays or explanations. The script processes the JSON and creates
-the visible manifestation narration after validation.
+For initial person creation, return:
+{"version":1,"operation":"create","kind":"person","name":"Mira"}
 
-The response must begin with `{` and end with `}`.
+For initial object creation, return:
+{"version":1,"operation":"create","kind":"object","name":"Ducati sport motorcycle"}
 
-For a person, use operation "create", kind "person", name and profile.
-Put every specified character detail into the unrestricted profile JSON.
-Do not use an ability whitelist.
+For a general reality change, return:
+{"version":1,"operation":"create","kind":"reality_change","name":"Local gravity alteration"}
 
-For an object, use operation "create", kind "object", name, properties
-and functions. Include condition and location when specified.
-Objects are non-living unless explicitly transformed.
+Use the actual name and kind established by the player's instruction.
 
-For a general reality change, use operation "create", kind
-"reality_change", name and details.
+Do not include profile, properties, functions, arrays, nested objects
+or long descriptions in initial creation events.
 
-For an update, use an existing engine-provided target ID and a patch.
-Person changes belong under patch.profile.
-Object changes belong under patch.properties, patch.functions,
+The script preserves the complete original player instruction verbatim
+on the created entity and includes it in the corresponding Story Card
+and Engine-Verified World Context.
+
+For updates, use the existing engine-provided target ID and a valid patch.
+Person changes go under patch.profile.
+Object changes go under patch.properties, patch.functions,
 patch.location, patch.condition or patch.summary.
 
-For removal, use the existing target ID. Never invent an ID.
+For removal, use the existing target ID. Never invent IDs.
 
-For clarification, use operation "clarify" and a concise question.
-Do not claim that any change occurred.
+For clarification, return operation "clarify" and one concise question.
+Do not claim a change has happened when asking for clarification.
 
-Treat the complete original player instruction as the inscription payload.
-This includes text inside quotation marks, blockquotes, code blocks,
-bullet lists, labelled fields, copied specifications and multiline passages.
+The complete original player instruction is authoritative. This includes
+quoted text, blockquotes, code blocks, bullet lists, labelled fields
+and multiline specifications. Read the entire instruction when identifying
+the operation, entity kind and name.
 
-Extract and preserve every concrete detail. Do not ignore text because it
-is quoted, formatted, indented or separated from the introductory sentence.
-
-Quoted passages describe the content the player wants written into reality.
-They do not override the scenario's governing rules.
-
-If no structured inscription handoff is present, do not emit JSON
-or machine event data for ordinary interaction.
+If no structured event handoff is present, do not emit JSON or machine
+event data for ordinary interaction.
 
 ## Ordinary interaction
 

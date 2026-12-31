@@ -240,45 +240,80 @@ function bobFindTarget(table, event) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-function bobCreateEntityRecord(rpg, event, actionCount) {
+function bobCreateEntityRecord(rpg, event, actionCount, pending) {
   const kind = event.kind;
   const table = bobGetRecordTable(rpg, kind);
   const counter = bobGetCounterTable(rpg, kind);
-  if (!table || !counter) throw new Error('unsupported-entity-kind');
+
+  if (!table || !counter) {
+    throw new Error('unsupported-entity-kind');
+  }
+
   const name = bobReadOwnString(event, 'name', 100);
-  if (!name) throw new Error('invalid-entity-name');
-  const summary = bobReadOwnString(event, 'summary', 1200) || `${name} is now present in the world.`;
-  const idResult = bobAllocateId(counter.record, counter.key, counter.prefix);
-  if (!idResult.ok) throw new Error(idResult.reason);
+  if (!name) {
+    throw new Error('invalid-entity-name');
+  }
+
+  const summary =
+    bobReadOwnString(event, 'summary', 1200) ||
+    `${name} is now present in the world.`;
+
+  const sourceInstruction =
+    bobIsRecord(pending) &&
+    typeof pending.actionText === 'string'
+      ? pending.actionText.slice(0, 4250)
+      : '';
+
+  const idResult = bobAllocateId(
+    counter.record,
+    counter.key,
+    counter.prefix
+  );
+
+  if (!idResult.ok) {
+    throw new Error(idResult.reason);
+  }
+
   const record = {
     id: idResult.id,
     kind,
     name,
     summary,
     status: 'present',
-    location: bobReadOwnString(event, 'location', 500) || 'current location',
-    createdAtAction: Number.isSafeInteger(actionCount) ? actionCount : null,
-    updatedAtAction: Number.isSafeInteger(actionCount) ? actionCount : null
+    location:
+      bobReadOwnString(event, 'location', 500) ||
+      'current location',
+    createdAtAction: Number.isSafeInteger(actionCount)
+      ? actionCount
+      : null,
+    updatedAtAction: Number.isSafeInteger(actionCount)
+      ? actionCount
+      : null,
+    sourceInstruction
   };
-  if (kind === 'person') {
-    if (!bobIsRecord(event.profile)) {
-      throw new Error('missing-person-profile');
-    }
 
-    record.profile = bobCopyJsonValue(
-      event.profile,
-      0,
-      { nodes: 0 }
-    );
+  if (kind === 'person') {
+    record.profile = bobIsRecord(event.profile)
+      ? bobCopyJsonValue(event.profile, 0, { nodes: 0 })
+      : {};
   } else if (kind === 'object') {
-    record.properties = bobIsRecord(event.properties) || Array.isArray(event.properties)
-      ? bobCopyJsonValue(event.properties, 0, { nodes: 0 }) : {};
-    record.functions = bobIsRecord(event.functions) || Array.isArray(event.functions)
-      ? bobCopyJsonValue(event.functions, 0, { nodes: 0 }) : {};
-    record.condition = bobReadOwnString(event, 'condition', 500) || 'as described in its inscription';
+    record.properties =
+      bobIsRecord(event.properties) || Array.isArray(event.properties)
+        ? bobCopyJsonValue(event.properties, 0, { nodes: 0 })
+        : {};
+    record.functions =
+      bobIsRecord(event.functions) || Array.isArray(event.functions)
+        ? bobCopyJsonValue(event.functions, 0, { nodes: 0 })
+        : {};
+    record.condition =
+      bobReadOwnString(event, 'condition', 500) ||
+      'as described in its inscription';
   } else {
-    record.details = bobIsRecord(event.details) ? bobCopyJsonValue(event.details, 0, { nodes: 0 }) : {};
+    record.details = bobIsRecord(event.details)
+      ? bobCopyJsonValue(event.details, 0, { nodes: 0 })
+      : {};
   }
+
   table[idResult.id] = record;
   return record;
 }
@@ -371,10 +406,15 @@ function bobApplyBookEvent(state, pending, event, actionCount) {
     }
     if (!['person', 'object', 'reality_change'].includes(event.kind)) throw new Error('unsupported-entity-kind');
     let target;
-    if (event.operation === 'create') target = bobCreateEntityRecord(rpg, event, actionCount);
-    else if (event.operation === 'update') target = bobUpdateEntityRecord(rpg, event, actionCount);
-    else if (event.operation === 'remove') target = bobRemoveEntityRecord(rpg, event, actionCount);
-    else throw new Error('unsupported-event-operation');
+    if (event.operation === 'create') {
+      target = bobCreateEntityRecord(rpg, event, actionCount, pending);
+    } else if (event.operation === 'update') {
+      target = bobUpdateEntityRecord(rpg, event, actionCount);
+    } else if (event.operation === 'remove') {
+      target = bobRemoveEntityRecord(rpg, event, actionCount);
+    } else {
+      throw new Error('unsupported-event-operation');
+    }
     const inscription = bobRecordInscription(rpg, pending, event, target, actionCount);
     return { ok: true, clarification: false, operation: event.operation, kind: event.kind, target, inscription };
   } catch (error) {
@@ -384,12 +424,37 @@ function bobApplyBookEvent(state, pending, event, actionCount) {
 }
 
 function bobRenderRecordForStoryCard(record) {
-  const status = record.status === 'present' ? 'PRESENT' : 'REMOVED';
+  const status = record.status === 'present'
+    ? 'PRESENT'
+    : 'REMOVED';
+
   let details = '';
-  if (record.kind === 'person') details = JSON.stringify(record.profile || {});
-  else if (record.kind === 'object') details = JSON.stringify({ properties: record.properties || {}, functions: record.functions || {}, condition: record.condition || '' });
-  else details = JSON.stringify(record.details || {});
-  return `${record.name} [${record.id}] — ${status}. ${record.summary || ''} Location: ${record.location || 'unspecified'}. Details: ${details}`.slice(0, 6000);
+
+  if (record.kind === 'person') {
+    details = JSON.stringify(record.profile || {});
+  } else if (record.kind === 'object') {
+    details = JSON.stringify({
+      properties: record.properties || {},
+      functions: record.functions || {},
+      condition: record.condition || ''
+    });
+  } else {
+    details = JSON.stringify(record.details || {});
+  }
+
+  const sections = [
+    `${record.name} [${record.id}] — ${status}.`,
+    `Location: ${record.location || 'unspecified'}.`,
+    record.summary || '',
+    record.sourceInstruction
+      ? `Original player specification: ${record.sourceInstruction}`
+      : '',
+    details !== '{}'
+      ? `Additional structured details: ${details}`
+      : ''
+  ].filter(Boolean);
+
+  return sections.join('\n').slice(0, 1900);
 }
 
 function bobSyncStoryCard(record, storyCards) {
@@ -572,13 +637,31 @@ function bobBuildWorldContext(state, history, currentText, maxAdditionChars) {
   for (let i = 0; i < candidates.length && lines.length < 10; i += 1) {
     const record = candidates[i].record;
     let detail;
-    if (record.kind === 'person') detail = JSON.stringify(record.profile || {});
-    else if (record.kind === 'object') detail = JSON.stringify({ properties: record.properties || {}, functions: record.functions || {}, condition: record.condition || '' });
-    else detail = JSON.stringify(record.details || {});
+    if (record.kind === 'person') {
+      detail = JSON.stringify({
+        profile: record.profile || {},
+        originalInstruction: record.sourceInstruction || ''
+      });
+    } else if (record.kind === 'object') {
+      detail = JSON.stringify({
+        properties: record.properties || {},
+        functions: record.functions || {},
+        condition: record.condition || '',
+        originalInstruction: record.sourceInstruction || ''
+      });
+    } else {
+      detail = JSON.stringify({
+        details: record.details || {},
+        originalInstruction: record.sourceInstruction || ''
+      });
+    }
     const prefix = `${record.kind.toUpperCase()} ${record.id} | ${record.name} | ${record.summary || ''} | location=${record.location || 'unspecified'} | details=`;
     const availableForLine = budget - used - (lines.length ? 1 : 0);
     if (availableForLine < prefix.length + 32) break;
-    const detailLimit = Math.min(900, availableForLine - prefix.length - 1);
+    const detailLimit = Math.min(
+      candidates[i].exactMention ? 3600 : 900,
+      availableForLine - prefix.length - 1
+    );
     if (detail.length > detailLimit) detail = detail.slice(0, Math.max(0, detailLimit - 1)) + '…';
     const line = prefix + detail;
     if (used + line.length + (lines.length ? 1 : 0) > budget) break;
@@ -600,86 +683,83 @@ function bobBuildEventProtocol(pending) {
       ? pending.failedAttempts
       : 0;
 
-  const retryRecovery = failedAttempts > 0
+  const retryNote = failedAttempts > 0
     ? `
 RETRY:
-A previous response failed. The inscription has not been applied.
-This is another attempt at the same player instruction.
-Return the complete event object again.
+The previous generation did not produce a valid event.
+No change has been applied.
+Return the compact event again for the same original inscription.
 `
     : '';
 
   return `
 
-[THE BOOK OF BECOMING — EVENT DATA]
+[THE BOOK OF BECOMING — EVENT HANDOFF]
 
-This is a structured data extraction task for the player's Book inscription.
+You are identifying the requested reality change for the Book of Becoming.
+The script independently preserves the player's complete original instruction.
 
-RETURN EXACTLY ONE VALID JSON OBJECT AND NOTHING ELSE.
+YOUR TASK:
+Identify only:
+- The operation.
+- The entity kind.
+- The entity name.
 
-Do not return:
-- Narrative prose.
-- Markdown or code fences.
-- An empty array such as [].
-- Delimiter markers.
-- Explanations or comments.
-- A partial or incomplete JSON object.
-
-The first character of your response must be {.
-The last character must be }.
-
-The object must use version: 1.
+Do not serialize the character's complete profile or the object's
+complete properties. Do not copy the player's entire description
+into the JSON. The original instruction is already preserved by the script.
 
 PERSON CREATION:
-Use operation "create", kind "person", name and profile.
-Put ALL specified character details inside profile.
-Profile is unrestricted JSON. There is no ability whitelist.
-Preserve appearance, personality, memories, knowledge, relationships,
-skills, traits, features, powers and entirely new capabilities.
-
-Valid compact example:
-{"version":1,"operation":"create","kind":"person","name":"Mira","profile":{"appearance":"silver hair","personality":"calm","skills":["exceptional surgical skill"],"powers":["healing any injury"]}}
-
-Use the actual player's specified details, not illustrative details.
+Return exactly this structure, replacing the name:
+{"version":1,"operation":"create","kind":"person","name":"Mira"}
 
 OBJECT CREATION:
-Use operation "create", kind "object", name, properties and functions.
-Include condition and location when specified.
-Objects are non-living unless explicitly transformed.
+Return exactly this structure, replacing the name:
+{"version":1,"operation":"create","kind":"object","name":"Ducati sport motorcycle"}
 
 GENERAL REALITY CHANGE:
-Use operation "create", kind "reality_change", name and details.
-The Book's scope is unrestricted.
+Return:
+{"version":1,"operation":"create","kind":"reality_change","name":"Local gravity alteration"}
 
-UPDATE:
-Use operation "update", the correct kind, the existing targetId, and patch.
-Person changes go under patch.profile.
-Object changes go under patch.properties, patch.functions,
-patch.location, patch.condition or patch.summary.
-Never invent IDs.
+UPDATES:
+Use the existing ID from Engine-Verified World Records.
+Return a valid update patch.
+Example:
+{"version":1,"operation":"update","kind":"person","targetId":"ent-000001","patch":{"profile":{"powers":["healing any injury"]}}}
 
-REMOVE:
-Use operation "remove", the correct kind, and the existing targetId.
-Never remove an ambiguous target.
+REMOVALS:
+Use the existing ID.
+Example:
+{"version":1,"operation":"remove","kind":"person","targetId":"ent-000001"}
 
-CLARIFY:
-Use operation "clarify" and a concise question if the instruction is
-materially ambiguous. Do not claim that a change occurred.
+CLARIFICATION:
+If materially ambiguous, return:
+{"version":1,"operation":"clarify","question":"Where should the person appear?"}
 
-QUOTED AND MULTILINE CONTENT:
-Treat the entire original instruction as the inscription payload.
-Extract every concrete detail from quoted text, blockquotes, code blocks,
-bullet lists, labelled fields and multiline specifications.
-Do not omit details because they are quoted or formatted.
+IMPORTANT:
+- Never invent target IDs.
+- Never invent a different name.
+- Do not omit the entity kind.
+- Do not add empty profile, skills, powers, properties or functions.
+- Do not output an empty array.
+- Do not output Markdown or code fences.
+- Do not output narrative prose.
+- Do not output delimiter markers.
+- Return one complete JSON object, nothing else.
 
-${retryRecovery}
+The entire original instruction is authoritative, including quoted,
+multiline and formatted specifications. Read it to identify the intended
+creation. Do not discard quoted text.
 
-ORIGINAL PLAYER INSTRUCTION:
+${retryNote}
+
+[ORIGINAL PLAYER INSTRUCTION]
 ${original}
+[END ORIGINAL PLAYER INSTRUCTION]
 
-${clarification ? `PLAYER'S CLARIFICATION:\n${clarification}\n` : ''}
+${clarification ? `PLAYER CLARIFICATION:\n${clarification}\n` : ''}
 
-Return exactly one complete JSON object. Do not narrate the result.
+Return exactly one compact, valid JSON object.
 `;
 }
 

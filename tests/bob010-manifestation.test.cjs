@@ -102,7 +102,7 @@ test('creates a person from compact bare JSON output with empty-array preamble',
   });
 
   const raw = `[]
-{"version":1,"operation":"create","kind":"person","name":"Mira","profile":{"appearance":"silver hair","personality":"calm","skills":["exceptional surgical skill"],"powers":["healing any injury"]}}`;
+{"version":1,"operation":"create","kind":"person","name":"Mira"}`;
 
   const response = runHook('Output', {
     state,
@@ -118,20 +118,23 @@ test('creates a person from compact bare JSON output with empty-array preamble',
 
   assert.equal(people.length, 1);
   assert.equal(people[0].name, 'Mira');
-  assert.equal(people[0].profile.appearance, 'silver hair');
-  assert.equal(people[0].profile.personality, 'calm');
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(people[0].profile.skills)),
-    ['exceptional surgical skill']
+  assert.equal(people[0].id, 'ent-000001');
+  assert.equal(
+    people[0].sourceInstruction,
+    'I open the Book and write: Mira appears beside me. She has silver hair, a calm personality, exceptional surgical skill and the power to heal any injury.'
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(people[0].profile.powers)),
-    ['healing any injury']
+    JSON.parse(JSON.stringify(people[0].profile)),
+    {}
   );
 
-  assert.equal(Object.keys(state.rpg.reality.inscriptions).length, 1);
   assert.equal(cards.length, 1);
-  assert.match(cards[0].entry, /healing any injury/);
+  assert.match(cards[0].entry, /silver hair/);
+  assert.match(cards[0].entry, /calm personality/);
+  assert.match(cards[0].entry, /exceptional surgical skill/);
+  assert.match(cards[0].entry, /heal any injury/);
+  assert.ok(cards[0].entry.length <= 2000);
+  assert.equal(Object.keys(state.rpg.reality.inscriptions).length, 1);
 
   assert.equal(
     Object.prototype.hasOwnProperty.call(
@@ -355,8 +358,8 @@ test('preserves pending inscription across failures and completes it on Retry', 
     }
   });
 
-  assert.match(context.result.text, /EVENT DATA/);
-  assert.match(context.result.text, /exactly one valid JSON object/i);
+  assert.match(context.result.text, /EVENT HANDOFF/);
+  assert.match(context.result.text, /exactly one compact, valid JSON object/i);
   assert.match(context.result.text, /RETRY:/);
   assert.ok(context.result.text.includes(instruction));
 
@@ -522,9 +525,9 @@ test('keeps ambiguous inscriptions pending through a clarification turn', () => 
   assert.equal(state.rpg.runtime.pendingInscription.awaitingClarification, false);
   assert.match(state.rpg.runtime.pendingInscription.clarificationAnswer, /living room/);
   const context = runHook('Context', { state, text: 'Recent Story: Beside me in the living room.', info: { actionCount: 2 }, history: [] });
-  assert.match(context.result.text, /PLAYER'S CLARIFICATION:\s*Beside me in the living room/);
-  assert.match(context.result.text, /operation "clarify"/);
-  assert.match(context.result.text, /PLAYER'S CLARIFICATION/);
+  assert.match(context.result.text, /PLAYER CLARIFICATION:\s*Beside me in the living room/);
+  assert.match(context.result.text, /"operation":"clarify"/);
+  assert.match(context.result.text, /PLAYER CLARIFICATION/);
 });
 
 test('Context appends active person/object records and is cache-compatible', () => {
@@ -538,6 +541,32 @@ test('Context appends active person/object records and is cache-compatible', () 
   assert.match(result.result.text, /Mira/);
   assert.match(result.result.text, /Bike/);
   assert.ok(result.result.text.startsWith('The player talks to Mira.'));
+});
+
+test('Context includes the full source instruction for an explicitly mentioned person', () => {
+  const state = initializedState();
+  const sourceInstruction = 'Distinctive original specification. '.repeat(60);
+
+  state.rpg.entities.people['ent-000001'] = {
+    id: 'ent-000001',
+    kind: 'person',
+    name: 'Mira',
+    summary: 'A created person.',
+    profile: {},
+    sourceInstruction,
+    status: 'present',
+    location: 'the study',
+    updatedAtAction: 1
+  };
+
+  const result = runHook('Context', {
+    state,
+    text: 'Mira enters the study.',
+    history: [],
+    info: { actionCount: 2, maxChars: 8000 }
+  });
+
+  assert.ok(result.result.text.includes(sourceInstruction));
 });
 
 
@@ -569,6 +598,10 @@ test('records inscriptions with stable IDs and preserves original player instruc
   assert.equal(inscription.targetId, 'obj-000001');
   assert.equal(inscription.playerInstruction, instruction);
   assert.equal(inscription.actionCount, 8);
+  assert.equal(
+    state.rpg.world.objects['obj-000001'].sourceInstruction,
+    instruction
+  );
 });
 
 process.stdout.write(`\n${passed} passed, ${failed} failed\n`);

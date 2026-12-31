@@ -54,9 +54,18 @@ Select Context → Script Test. Supply:
 }
 ```
 
-Expected: the original context remains at the beginning; the appended text contains the Book handoff, exact event delimiters and instructions to use an open-ended person profile. No original context is removed or reordered. If `info.maxChars` leaves insufficient space for the handoff, it is omitted rather than overflowing; the Output hook will then safely refuse to apply a missing event.
+Expected: the original context remains at the beginning. The appended
+handoff instructs the model to return one compact JSON object identifying
+the operation, entity kind and name. The complete original instruction
+remains present, including quoted and multiline material. Optional world
+records are appended after the handoff. No original context is removed or
+reordered. If `info.maxChars` leaves insufficient space for the handoff, it
+is omitted rather than overflowing; the Output hook safely refuses to apply
+a missing event.
 
 ## 3. Output hook — verify same-turn manifestation and sanitization
+
+### Legacy delimiter-based event
 
 Select Output → Script Test. Supply this text:
 
@@ -72,6 +81,25 @@ Use the V2 state from Test 2, including the pending inscription, and provide `in
 Expected: the visible output retains the narrative but contains no `BOB_EVENT_V1` delimiters or JSON. `state.rpg.entities.people` contains `ent-000001`, with the full arbitrary profile. `state.rpg.reality.inscriptions` contains `ins-000001`. A Story Card is added when Story Card functions are available. The pending inscription is cleared.
 
 Repeat with `kind: "object"` and `properties`/`functions`. Expected ID: `obj-000001`; no person profile is created.
+
+### Compact bare-JSON creation
+
+With the pending person inscription from Test 2, submit this Output text:
+
+```json
+{"version":1,"operation":"create","kind":"person","name":"Mira"}
+```
+
+Use the same action count, an empty `storyCards` array, and the Story Card
+functions from the editor's normal Script Test environment.
+
+Expected:
+
+- One person record is created.
+- `sourceInstruction` contains the complete player instruction.
+- `profile` defaults to an empty object.
+- One Story Card is created containing the original specification.
+- The visible response contains manifestation narration but no JSON.
 
 ## 4. Output failure, Retry recovery and clarification
 
