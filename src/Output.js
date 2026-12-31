@@ -11,10 +11,50 @@ const modifier = (text) => {
 
   const extracted = bobExtractEventBlock(text);
 
+  // Temporary diagnostic: expose exactly why the JSON candidate failed.
+  if (
+    pending &&
+    !extracted.ok &&
+    typeof log === 'function'
+  ) {
+    log({
+      task: 'BOB-010',
+      event: 'inscription-parse-diagnostic',
+      reason: extracted.reason,
+      parseError: extracted.parseError || null,
+      rawLength: extracted.rawLength ||
+        (typeof text === 'string' ? text.length : 0),
+      rawPreview: extracted.rawPreview ||
+        (typeof text === 'string' ? text.slice(0, 1200) : ''),
+      rawEscaped: extracted.rawEscaped ||
+        JSON.stringify(typeof text === 'string' ? text.slice(0, 1200) : '')
+    });
+  }
+
   // Never apply an AI-generated event without a matching player-side
   // Book instruction. Retry after a successful inscription may reach here.
   if (!pending) {
-    if (typeof text === 'string' && text.includes(BOB_EVENT_START)) {
+    if (
+      extracted.ok &&
+      extracted.format === 'bare-json'
+    ) {
+      if (typeof log === 'function') {
+        log({
+          task: 'BOB-010',
+          event: 'orphan-event-ignored',
+          format: 'bare-json'
+        });
+      }
+
+      return {
+        text: 'The Book has no pending inscription. No change has been applied.'
+      };
+    }
+
+    if (
+      typeof text === 'string' &&
+      text.includes(BOB_EVENT_START)
+    ) {
       if (typeof log === 'function') {
         log({
           task: 'BOB-010',
@@ -36,50 +76,50 @@ const modifier = (text) => {
   // Input does not run on Retry; Context needs this state to rebuild the
   // structured handoff for the next generation.
   const retainPendingForRetry = (reason) => {
-  // IMPORTANT: Reacquire state.rpg because bobApplyBookEvent()
-  // may replace it with a restored snapshot after rejection.
-  const currentRpg = state && state.rpg;
+    // Reacquire state.rpg because bobApplyBookEvent() may replace it with a
+    // restored snapshot after rejection.
+    const currentRpg = state && state.rpg;
 
-  if (
-    !bobIsRecord(currentRpg) ||
-    !bobIsRecord(currentRpg.runtime)
-  ) {
-    return;
-  }
+    if (
+      !bobIsRecord(currentRpg) ||
+      !bobIsRecord(currentRpg.runtime)
+    ) {
+      return;
+    }
 
-  const currentPending =
-    bobIsRecord(currentRpg.runtime.pendingInscription)
-      ? currentRpg.runtime.pendingInscription
-      : null;
+    const currentPending =
+      bobIsRecord(currentRpg.runtime.pendingInscription)
+        ? currentRpg.runtime.pendingInscription
+        : null;
 
-  if (!currentPending) {
-    return;
-  }
+    if (!currentPending) {
+      return;
+    }
 
-  const previousFailures =
-    Number.isSafeInteger(currentPending.failedAttempts) &&
-    currentPending.failedAttempts >= 0
-      ? currentPending.failedAttempts
-      : 0;
+    const previousFailures =
+      Number.isSafeInteger(currentPending.failedAttempts) &&
+      currentPending.failedAttempts >= 0
+        ? currentPending.failedAttempts
+        : 0;
 
-  currentPending.failedAttempts = previousFailures + 1;
+    currentPending.failedAttempts = previousFailures + 1;
 
-  currentPending.lastFailureReason =
-    typeof reason === 'string'
-      ? reason.slice(0, 120)
-      : 'event-application-failed';
+    currentPending.lastFailureReason =
+      typeof reason === 'string'
+        ? reason.slice(0, 120)
+        : 'event-application-failed';
 
-  currentRpg.runtime.pendingInscription = currentPending;
+    currentRpg.runtime.pendingInscription = currentPending;
 
-  if (typeof log === 'function') {
-    log({
-      task: 'BOB-010',
-      event: 'inscription-retry-preserved',
-      reason: currentPending.lastFailureReason,
-      failedAttempts: currentPending.failedAttempts
-    });
-  }
-};
+    if (typeof log === 'function') {
+      log({
+        task: 'BOB-010',
+        event: 'inscription-retry-preserved',
+        reason: currentPending.lastFailureReason,
+        failedAttempts: currentPending.failedAttempts
+      });
+    }
+  };
 
   if (!extracted.ok) {
     retainPendingForRetry(extracted.reason);

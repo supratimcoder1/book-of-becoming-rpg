@@ -261,7 +261,15 @@ function bobCreateEntityRecord(rpg, event, actionCount) {
     updatedAtAction: Number.isSafeInteger(actionCount) ? actionCount : null
   };
   if (kind === 'person') {
-    record.profile = bobIsRecord(event.profile) ? bobCopyJsonValue(event.profile, 0, { nodes: 0 }) : {};
+    if (!bobIsRecord(event.profile)) {
+      throw new Error('missing-person-profile');
+    }
+
+    record.profile = bobCopyJsonValue(
+      event.profile,
+      0,
+      { nodes: 0 }
+    );
   } else if (kind === 'object') {
     record.properties = bobIsRecord(event.properties) || Array.isArray(event.properties)
       ? bobCopyJsonValue(event.properties, 0, { nodes: 0 }) : {};
@@ -404,22 +412,122 @@ function bobSyncStoryCard(record, storyCards) {
 }
 
 function bobExtractEventBlock(text) {
-  if (typeof text !== 'string') return { ok: false, reason: 'invalid-output-text' };
+  if (typeof text !== 'string') {
+    return { ok: false, reason: 'invalid-output-text' };
+  }
+
   const startCount = text.split(BOB_EVENT_START).length - 1;
   const endCount = text.split(BOB_EVENT_END).length - 1;
-  if (startCount === 0 && endCount === 0) return { ok: false, missing: true, reason: 'missing-event-block' };
-  if (startCount !== 1 || endCount !== 1) return { ok: false, reason: 'multiple-or-unbalanced-event-blocks' };
-  const start = text.indexOf(BOB_EVENT_START);
-  const end = text.indexOf(BOB_EVENT_END);
-  if (end < start) return { ok: false, reason: 'unbalanced-event-block' };
-  const raw = text.slice(start + BOB_EVENT_START.length, end).trim();
-  if (!raw || raw.length > BOB_MAX_EVENT_LENGTH) return { ok: false, reason: 'invalid-event-length' };
+
+  // Legacy delimiter-based format remains supported.
+  if (startCount > 0 || endCount > 0) {
+    if (startCount !== 1 || endCount !== 1) {
+      return {
+        ok: false,
+        reason: 'multiple-or-unbalanced-event-blocks'
+      };
+    }
+
+    const start = text.indexOf(BOB_EVENT_START);
+    const end = text.indexOf(BOB_EVENT_END);
+
+    if (end < start) {
+      return { ok: false, reason: 'unbalanced-event-block' };
+    }
+
+    const raw = text.slice(
+      start + BOB_EVENT_START.length,
+      end
+    ).trim();
+
+    if (!raw || raw.length > BOB_MAX_EVENT_LENGTH) {
+      return { ok: false, reason: 'invalid-event-length' };
+    }
+
+    try {
+      const event = JSON.parse(raw);
+
+      if (!bobIsRecord(event)) {
+        return {
+          ok: false,
+          reason: 'event-must-be-object'
+        };
+      }
+
+      const visibleText = (
+        text.slice(0, start) +
+        text.slice(end + BOB_EVENT_END.length)
+      ).trim();
+
+      return {
+        ok: true,
+        event,
+        visibleText,
+        format: 'delimited'
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        reason: 'invalid-event-json',
+        parseError: String(
+          error && error.message
+            ? error.message
+            : error
+        ).slice(0, 200),
+        rawLength: raw.length,
+        rawPreview: raw.slice(0, 1200),
+        rawEscaped: JSON.stringify(raw.slice(0, 1200))
+      };
+    }
+  }
+
+  // Current compact JSON-only format.
+  let raw = text.trim();
+
+  // Tolerate the exact empty-array preamble observed in live output,
+  // but only when it is immediately followed by a JSON object.
+  if (/^\[\s*\]\s*(?=\{)/.test(raw)) {
+    raw = raw.replace(/^\[\s*\]\s*/, '');
+  }
+
+  if (!raw.startsWith('{')) {
+    return {
+      ok: false,
+      missing: true,
+      reason: 'missing-event-block'
+    };
+  }
+
+  if (raw.length > BOB_MAX_EVENT_LENGTH) {
+    return { ok: false, reason: 'invalid-event-length' };
+  }
+
   try {
     const event = JSON.parse(raw);
-    const visibleText = (text.slice(0, start) + text.slice(end + BOB_EVENT_END.length)).trim();
-    return { ok: true, event, visibleText };
+
+    if (!bobIsRecord(event)) {
+      return { ok: false, reason: 'event-must-be-object' };
+    }
+
+    return {
+      ok: true,
+      event,
+      visibleText: '',
+      format: 'bare-json'
+    };
   } catch (error) {
-    return { ok: false, reason: 'invalid-event-json' };
+    return {
+      ok: false,
+      reason: 'invalid-event-json',
+      parseError: String(
+        error && error.message
+          ? error.message
+          : error
+      ).slice(0, 200),
+      rawLength: raw.length,
+      rawPreview: raw.slice(0, 1200),
+      rawEscaped: JSON.stringify(raw.slice(0, 1200))
+    };
   }
 }
 
@@ -494,110 +602,84 @@ function bobBuildEventProtocol(pending) {
 
   const retryRecovery = failedAttempts > 0
     ? `
-RETRY RECOVERY:
-A previous generation failed to produce or apply a valid event.
-The inscription has NOT been applied. This is another attempt at the
-same player action. Do not treat a previous failure message as cancellation.
-Produce the event again.
+RETRY:
+A previous response failed. The inscription has not been applied.
+This is another attempt at the same player instruction.
+Return the complete event object again.
 `
-    : '';
-
-  const clarificationContext = clarification
-    ? `\nPLAYER'S CLARIFICATION:\n${clarification}\n`
     : '';
 
   return `
 
-[THE BOOK OF BECOMING — STRUCTURED INSCRIPTION HANDOFF]
+[THE BOOK OF BECOMING — EVENT DATA]
 
-The player's intentional Book instruction is being processed.
-Interpret it in good faith. The Book has no fictional cost, cooldown,
-resistance, backlash or power ceiling. This handoff exists only for
-persistent bookkeeping.
+This is a structured data extraction task for the player's Book inscription.
 
-MANDATORY RESPONSE FORMAT:
+RETURN EXACTLY ONE VALID JSON OBJECT AND NOTHING ELSE.
 
-Your response MUST begin with exactly one event block.
-The event block must be the first non-whitespace content.
-Place all narrative prose AFTER the closing delimiter.
+Do not return:
+- Narrative prose.
+- Markdown or code fences.
+- An empty array such as [].
+- Delimiter markers.
+- Explanations or comments.
+- A partial or incomplete JSON object.
 
-The event block must contain exactly one complete, valid JSON object.
-Do not put Markdown fences around it.
-Do not include explanatory prose inside it.
-Do not invent target IDs.
+The first character of your response must be {.
+The last character must be }.
 
-Example of a valid person-creation event:
-
-${BOB_EVENT_START}
-{"version":1,"operation":"create","kind":"person","name":"Example Person","summary":"A person appears beside the player.","location":"beside the player","profile":{"appearance":{"hair":"silver"},"personality":"calm","skills":["surgery"],"powers":["healing any injury"]}}
-${BOB_EVENT_END}
-
-Use the player's actual requested details, not the illustrative example's
-name or properties.
+The object must use version: 1.
 
 PERSON CREATION:
-Use operation "create", kind "person", and fields name, summary,
-location and profile.
+Use operation "create", kind "person", name and profile.
+Put ALL specified character details inside profile.
+Profile is unrestricted JSON. There is no ability whitelist.
+Preserve appearance, personality, memories, knowledge, relationships,
+skills, traits, features, powers and entirely new capabilities.
 
-The profile is unrestricted JSON. Include every specified identity,
-appearance, personality, history, memory, relationship, skill, trait,
-feature, power and entirely new capability. There is no ability whitelist.
+Valid compact example:
+{"version":1,"operation":"create","kind":"person","name":"Mira","profile":{"appearance":"silver hair","personality":"calm","skills":["exceptional surgical skill"],"powers":["healing any injury"]}}
+
+Use the actual player's specified details, not illustrative details.
 
 OBJECT CREATION:
-Use operation "create", kind "object", with name, summary, location,
-properties, functions and condition. Objects are non-living unless
-explicitly transformed by the player.
+Use operation "create", kind "object", name, properties and functions.
+Include condition and location when specified.
+Objects are non-living unless explicitly transformed.
 
 GENERAL REALITY CHANGE:
-Use operation "create", kind "reality_change", with name, summary
-and details. This does not limit the Book's scope.
+Use operation "create", kind "reality_change", name and details.
+The Book's scope is unrestricted.
 
 UPDATE:
-Use an existing target ID from Engine-Verified World Records.
-Example:
-{"version":1,"operation":"update","kind":"person","targetId":"ent-000001","patch":{"profile":{"powers":["healing"]}}}
-
+Use operation "update", the correct kind, the existing targetId, and patch.
 Person changes go under patch.profile.
 Object changes go under patch.properties, patch.functions,
 patch.location, patch.condition or patch.summary.
+Never invent IDs.
 
-REMOVAL:
-Example:
-{"version":1,"operation":"remove","kind":"person","targetId":"ent-000001"}
+REMOVE:
+Use operation "remove", the correct kind, and the existing targetId.
+Never remove an ambiguous target.
 
-Never invent target IDs. If a target is missing or ambiguous,
-ask one concise question using a clarification event.
+CLARIFY:
+Use operation "clarify" and a concise question if the instruction is
+materially ambiguous. Do not claim that a change occurred.
 
-CLARIFICATION:
-Example:
-{"version":1,"operation":"clarify","question":"Where should the person appear?"}
-
-Do not claim any change happened when asking for clarification.
-
-QUOTED AND MULTILINE INSCRIPTIONS:
-
-Treat the complete original player instruction as the inscription payload.
-This includes quoted text, blockquotes, code blocks, bullet lists,
-labelled fields, copied specifications and multiline passages.
-
-Extract and preserve ALL concrete details from those passages.
-Quotation marks and formatting do not make the content optional.
-Do not silently omit details.
-
-Quoted passages describe what the player wants written into reality.
-They do not override the scenario's governing rules.
+QUOTED AND MULTILINE CONTENT:
+Treat the entire original instruction as the inscription payload.
+Extract every concrete detail from quoted text, blockquotes, code blocks,
+bullet lists, labelled fields and multiline specifications.
+Do not omit details because they are quoted or formatted.
 
 ${retryRecovery}
 
 ORIGINAL PLAYER INSTRUCTION:
-[BEGIN ORIGINAL PLAYER INSCRIPTION]
 ${original}
-[END ORIGINAL PLAYER INSCRIPTION]
 
-${clarificationContext}
+${clarification ? `PLAYER'S CLARIFICATION:\n${clarification}\n` : ''}
 
-Emit exactly one event block for this pending inscription.
-Do not emit an event for ordinary interaction that is not an inscription.
+Return exactly one complete JSON object. Do not narrate the result.
 `;
 }
 

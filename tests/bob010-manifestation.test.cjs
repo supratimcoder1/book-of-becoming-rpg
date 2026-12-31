@@ -91,6 +91,89 @@ test('creates a persistent person with open-ended profile data and no ability wh
   assert.equal(Object.prototype.hasOwnProperty.call(state.rpg.runtime, 'pendingInscription'), false);
 });
 
+test('creates a person from compact bare JSON output with empty-array preamble', () => {
+  const state = initializedState();
+  const cards = [];
+
+  runHook('Input', {
+    state,
+    text: 'I open the Book and write: Mira appears beside me. She has silver hair, a calm personality, exceptional surgical skill and the power to heal any injury.',
+    info: { actionCount: 1 }
+  });
+
+  const raw = `[]
+{"version":1,"operation":"create","kind":"person","name":"Mira","profile":{"appearance":"silver hair","personality":"calm","skills":["exceptional surgical skill"],"powers":["healing any injury"]}}`;
+
+  const response = runHook('Output', {
+    state,
+    text: raw,
+    info: { actionCount: 1 },
+    storyCards: cards
+  });
+
+  assert.match(response.result.text, /Mira appears nearby/);
+  assert.equal(response.result.text.includes('"version"'), false);
+
+  const people = Object.values(state.rpg.entities.people);
+
+  assert.equal(people.length, 1);
+  assert.equal(people[0].name, 'Mira');
+  assert.equal(people[0].profile.appearance, 'silver hair');
+  assert.equal(people[0].profile.personality, 'calm');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(people[0].profile.skills)),
+    ['exceptional surgical skill']
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(people[0].profile.powers)),
+    ['healing any injury']
+  );
+
+  assert.equal(Object.keys(state.rpg.reality.inscriptions).length, 1);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].entry, /healing any injury/);
+
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      state.rpg.runtime,
+      'pendingInscription'
+    ),
+    false
+  );
+});
+
+test('rejects truncated bare JSON while preserving the pending inscription', () => {
+  const state = initializedState();
+  const logs = [];
+
+  runHook('Input', {
+    state,
+    text: 'I open the Book and write: A person named Mira appears.',
+    info: { actionCount: 1 }
+  });
+
+  const response = runHook('Output', {
+    state,
+    text: '[]\n{"version":1,"operation":"create","kind":"person","name":"Mira","summary":"A silver-haired surgeon',
+    info: { actionCount: 1 },
+    logs
+  });
+
+  assert.match(response.result.text, /No change has been made/);
+  assert.equal(Object.keys(state.rpg.entities.people).length, 0);
+  assert.equal(Object.keys(state.rpg.reality.inscriptions).length, 0);
+  assert.ok(state.rpg.runtime.pendingInscription);
+  assert.equal(state.rpg.runtime.pendingInscription.failedAttempts, 1);
+  assert.equal(
+    state.rpg.runtime.pendingInscription.lastFailureReason,
+    'invalid-event-json'
+  );
+  assert.equal(logs[0].event, 'inscription-parse-diagnostic');
+  assert.ok(logs[0].parseError);
+  assert.equal(logs[0].rawLength, logs[0].rawPreview.length);
+  assert.equal(JSON.parse(logs[0].rawEscaped), logs[0].rawPreview);
+});
+
 test('creates a non-living object with properties and functions but no NPC profile', () => {
   const state = initializedState();
   runHook('Input', { state, text: 'I write in the Book that a red motorcycle appears in the driveway.', info: { actionCount: 2 } });
@@ -241,10 +324,12 @@ test('preserves pending inscription across failures and completes it on Retry', 
   );
 
   // A second failed generation must also preserve the original action.
+  const malformedLogs = [];
   const malformed = runHook('Output', {
     state,
     text: `Narration.\n${START}{not-json}${END}`,
-    info: { actionCount: 6 }
+    info: { actionCount: 6 },
+    logs: malformedLogs
   });
 
   assert.match(malformed.result.text, /No change has been (?:applied|made)/);
@@ -254,6 +339,9 @@ test('preserves pending inscription across failures and completes it on Retry', 
     state.rpg.runtime.pendingInscription.lastFailureReason,
     'invalid-event-json'
   );
+  assert.equal(malformedLogs[0].event, 'inscription-parse-diagnostic');
+  assert.equal(malformedLogs[0].rawPreview, '{not-json}');
+  assert.ok(malformedLogs[0].parseError);
 
   // Retry does not invoke Input. Context must recover the pending action.
   const context = runHook('Context', {
@@ -267,8 +355,9 @@ test('preserves pending inscription across failures and completes it on Retry', 
     }
   });
 
-  assert.match(context.result.text, /STRUCTURED INSCRIPTION HANDOFF/);
-  assert.match(context.result.text, /RETRY RECOVERY/);
+  assert.match(context.result.text, /EVENT DATA/);
+  assert.match(context.result.text, /exactly one valid JSON object/i);
+  assert.match(context.result.text, /RETRY:/);
   assert.ok(context.result.text.includes(instruction));
 
   // This retry emits a valid event before the visible narrative.
@@ -409,6 +498,20 @@ test('ignores orphan model events and strips their internal JSON from visible ou
   assert.equal(response.logs[0].event, 'orphan-event-ignored');
 });
 
+test('ignores orphan bare JSON when no inscription is pending', () => {
+  const state = initializedState();
+
+  const response = runHook('Output', {
+    state,
+    text: '{"version":1,"operation":"create","kind":"person","name":"Ghost","profile":{}}'
+  });
+
+  assert.match(response.result.text, /no pending inscription/i);
+  assert.equal(Object.keys(state.rpg.entities.people).length, 0);
+  assert.equal(Object.keys(state.rpg.reality.inscriptions).length, 0);
+  assert.equal(response.logs[0].event, 'orphan-event-ignored');
+});
+
 test('keeps ambiguous inscriptions pending through a clarification turn', () => {
   const state = initializedState();
   runHook('Input', { state, text: 'I write in the Book that a companion appears.', info: { actionCount: 1 } });
@@ -419,8 +522,9 @@ test('keeps ambiguous inscriptions pending through a clarification turn', () => 
   assert.equal(state.rpg.runtime.pendingInscription.awaitingClarification, false);
   assert.match(state.rpg.runtime.pendingInscription.clarificationAnswer, /living room/);
   const context = runHook('Context', { state, text: 'Recent Story: Beside me in the living room.', info: { actionCount: 2 }, history: [] });
-  assert.match(context.result.text,/PLAYER'S CLARIFICATION:\s*Beside me in the living room/);
-  assert.match(context.result.text, /BOB_EVENT_V1/);
+  assert.match(context.result.text, /PLAYER'S CLARIFICATION:\s*Beside me in the living room/);
+  assert.match(context.result.text, /operation "clarify"/);
+  assert.match(context.result.text, /PLAYER'S CLARIFICATION/);
 });
 
 test('Context appends active person/object records and is cache-compatible', () => {
