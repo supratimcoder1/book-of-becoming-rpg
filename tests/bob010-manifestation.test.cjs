@@ -174,8 +174,9 @@ test('rejects an unknown or ambiguous update target atomically', () => {
   assert.match(response.result.text, /could not be safely applied/);
   assert.equal(JSON.stringify(state.rpg.entities.people), JSON.stringify({}));
   assert.equal(JSON.stringify(state.rpg.reality.inscriptions), JSON.stringify({}));
-  assert.equal(Object.prototype.hasOwnProperty.call(state.rpg.runtime, 'pendingInscription'), false);
-  assert.notEqual(JSON.stringify(state.rpg), before); // Only the transient pending marker was cleared.
+  assert.ok(state.rpg.runtime.pendingInscription);
+  assert.equal(state.rpg.runtime.pendingInscription.failedAttempts, 1);
+  assert.notEqual(JSON.stringify(state.rpg), before);
 });
 
 test('rejects unsafe prototype keys and over-deep JSON profile data without applying changes', () => {
@@ -211,17 +212,193 @@ test('rejects ambiguous target names instead of changing an arbitrary person', (
   assert.equal(people.every(person => !person.profile.powers), true);
 });
 
-test('rejects malformed or missing event blocks and never displays false manifestation prose', () => {
+test('preserves pending inscription across failures and completes it on Retry', () => {
   const state = initializedState();
-  runHook('Input', { state, text: 'I write in the Book that a person named Mira appears.', info: { actionCount: 1 } });
-  const missing = runHook('Output', { state, text: 'Mira appears beside you.', info: { actionCount: 1 } });
-  assert.match(missing.result.text, /No change has been applied/);
-  assert.equal(Object.keys(state.rpg.entities.people).length, 0);
 
-  runHook('Input', { state, text: 'I write in the Book that a person named Mira appears.', info: { actionCount: 2 } });
-  const malformed = runHook('Output', { state, text: `Narration.\n${START}{not-json}${END}`, info: { actionCount: 2 } });
-  assert.match(malformed.result.text, /No change has been applied/);
+  const instruction =
+    'I open the Book and write: A person named Mira appears beside me. She has silver hair, a calm personality, exceptional surgical skill and the power to heal any injury.';
+
+  runHook('Input', {
+    state,
+    text: instruction,
+    info: { actionCount: 4 }
+  });
+
+  // First generation fails to emit an event block.
+  const first = runHook('Output', {
+    state,
+    text: 'Mira appears beside you.',
+    info: { actionCount: 5 }
+  });
+
+  assert.match(first.result.text, /No change has been (?:applied|made)/);
   assert.equal(Object.keys(state.rpg.entities.people).length, 0);
+  assert.equal(state.rpg.runtime.pendingInscription.actionText, instruction);
+  assert.equal(state.rpg.runtime.pendingInscription.failedAttempts, 1);
+  assert.equal(
+    state.rpg.runtime.pendingInscription.lastFailureReason,
+    'missing-event-block'
+  );
+
+  // A second failed generation must also preserve the original action.
+  const malformed = runHook('Output', {
+    state,
+    text: `Narration.\n${START}{not-json}${END}`,
+    info: { actionCount: 6 }
+  });
+
+  assert.match(malformed.result.text, /No change has been (?:applied|made)/);
+  assert.equal(Object.keys(state.rpg.entities.people).length, 0);
+  assert.equal(state.rpg.runtime.pendingInscription.failedAttempts, 2);
+  assert.equal(
+    state.rpg.runtime.pendingInscription.lastFailureReason,
+    'invalid-event-json'
+  );
+
+  // Retry does not invoke Input. Context must recover the pending action.
+  const context = runHook('Context', {
+    state,
+    text: 'Recent Story: The previous attempt could not be recorded.',
+    history: [],
+    info: {
+      actionCount: 7,
+      useCacheEfficient: true,
+      maxChars: 12000
+    }
+  });
+
+  assert.match(context.result.text, /STRUCTURED INSCRIPTION HANDOFF/);
+  assert.match(context.result.text, /RETRY RECOVERY/);
+  assert.ok(context.result.text.includes(instruction));
+
+  // This retry emits a valid event before the visible narrative.
+  const cards = [];
+  const event = {
+    version: 1,
+    operation: 'create',
+    kind: 'person',
+    name: 'Mira',
+    summary: 'A silver-haired surgeon appears beside the player.',
+    location: 'beside the player',
+    profile: {
+      appearance: {
+        hair: 'silver'
+      },
+      personality: 'calm and compassionate',
+      skills: ['exceptional surgical skill'],
+      powers: ['healing any injury']
+    }
+  };
+
+  const successfulRetry = runHook('Output', {
+    state,
+    text: `${eventBlock(event)}\nMira materialises beside you.`,
+    info: { actionCount: 8 },
+    storyCards: cards
+  });
+
+  assert.equal(successfulRetry.result.text, 'Mira materialises beside you.');
+  assert.equal(successfulRetry.result.text.includes(START), false);
+
+  const people = Object.values(state.rpg.entities.people);
+  assert.equal(people.length, 1);
+  assert.equal(people[0].id, 'ent-000001');
+
+  // The original player action count must survive all retries.
+  assert.equal(people[0].createdAtAction, 4);
+  assert.equal(
+    state.rpg.reality.inscriptions['ins-000001'].actionCount,
+    4
+  );
+
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].entry, /healing any injury/);
+
+  // Clear only after the valid event has been applied.
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      state.rpg.runtime,
+      'pendingInscription'
+    ),
+    false
+  );
+});
+
+test('a new ordinary player action clears a failed pending inscription', () => {
+  const state = initializedState();
+
+  runHook('Input', {
+    state,
+    text: 'I open the Book and write: Mira appears beside me.',
+    info: { actionCount: 1 }
+  });
+
+  runHook('Output', {
+    state,
+    text: 'Mira appears beside you.',
+    info: { actionCount: 1 }
+  });
+
+  assert.ok(state.rpg.runtime.pendingInscription);
+
+  runHook('Input', {
+    state,
+    text: 'I look around my study.',
+    info: { actionCount: 2 }
+  });
+
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      state.rpg.runtime,
+      'pendingInscription'
+    ),
+    false
+  );
+});
+
+test('captures complete quoted multiline inscription specifications', () => {
+  const state = initializedState();
+
+  const quotedInstruction =
+    'I place the following character specification in the Book:\n\n' +
+    '"Name: Mira\n' +
+    'Appearance: silver hair, green eyes\n' +
+    'Personality: calm, independent and compassionate\n' +
+    'Skills: exceptional surgery and diagnostics\n' +
+    'Powers: heal any injury and perceive causal connections."';
+
+  runHook('Input', {
+    state,
+    text: quotedInstruction,
+    info: { actionCount: 3 }
+  });
+
+  assert.equal(
+    state.rpg.runtime.pendingInscription.actionText,
+    quotedInstruction
+  );
+
+  const context = runHook('Context', {
+    state,
+    text: 'Recent Story: The player opens the Book.',
+    history: [],
+    info: {
+      actionCount: 3,
+      maxChars: 12000
+    }
+  });
+
+  assert.ok(context.result.text.includes('Name: Mira'));
+  assert.ok(context.result.text.includes('green eyes'));
+  assert.ok(context.result.text.includes('independent and compassionate'));
+  assert.ok(context.result.text.includes('exceptional surgery and diagnostics'));
+  assert.ok(context.result.text.includes('perceive causal connections'));
+
+  // Ensure the old illustrative pseudo-schema is gone.
+  assert.doesNotMatch(
+    context.result.text,
+    /"operation":"create\|update\|remove"/
+  );
 });
 
 test('ignores orphan model events and strips their internal JSON from visible output', () => {
@@ -242,7 +419,7 @@ test('keeps ambiguous inscriptions pending through a clarification turn', () => 
   assert.equal(state.rpg.runtime.pendingInscription.awaitingClarification, false);
   assert.match(state.rpg.runtime.pendingInscription.clarificationAnswer, /living room/);
   const context = runHook('Context', { state, text: 'Recent Story: Beside me in the living room.', info: { actionCount: 2 }, history: [] });
-  assert.match(context.result.text, /Player's clarification: Beside me/);
+  assert.match(context.result.text,/PLAYER'S CLARIFICATION:\s*Beside me in the living room/);
   assert.match(context.result.text, /BOB_EVENT_V1/);
 });
 

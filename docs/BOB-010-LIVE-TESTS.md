@@ -73,11 +73,46 @@ Expected: the visible output retains the narrative but contains no `BOB_EVENT_V1
 
 Repeat with `kind: "object"` and `properties`/`functions`. Expected ID: `obj-000001`; no person profile is created.
 
-## 4. Output failure and clarification
+## 4. Output failure, Retry recovery and clarification
 
-With a pending inscription, test a response that claims `Mira appears` but contains no event block. Expected: the visible response is replaced with the safe no-change message, no person is created, and pending state is cleared.
+### Missing or malformed event
 
-Then test an event with `operation: "clarify"`. Expected: the question remains visible and pending state is retained. Submit the clarification as the next Input action; Context should include the original instruction and the clarification answer.
+With a pending inscription, test a response that claims a manifestation but contains no event block.
+
+Expected:
+- The visible response is replaced with the safe no-change message.
+- No person, object, reality record or inscription ledger entry is created.
+- `state.rpg.runtime.pendingInscription` remains present.
+- `failedAttempts` increments.
+- `lastFailureReason` records the failure.
+
+Repeat with malformed JSON. The pending inscription must still remain.
+
+### Retry recovery
+
+Without submitting a new player action, press Retry.
+
+Expected:
+- Input does not run.
+- Context runs again.
+- The Context output contains the original structured inscription handoff.
+- If previous generations failed, the protocol includes retry-recovery guidance.
+- A valid event applies successfully.
+- The person/object record and Story Card are created exactly once.
+- The pending inscription is cleared only after successful application.
+- The original player action count is used for the entity and inscription timestamps.
+
+### New player action after failure
+
+After a failed inscription, submit a different ordinary player action.
+
+Expected: Input clears the abandoned pending inscription. The next generation must not receive the previous inscription handoff.
+
+### Clarification
+
+Test an event with `operation: "clarify"`.
+
+Expected: the question remains visible and pending state is retained. Submit the clarification as the next player action; Context should include the original instruction and the clarification answer.
 
 ## 5. Disposable live Adventure — actual model behaviour
 
@@ -89,6 +124,12 @@ After all Script Tests pass, start a new Adventure from the test Scenario and ru
 4. Write an update to the person's ability and an object's property. Confirm the script records both changes.
 5. Remove one creation. Confirm the record is marked removed and the Story Card is removed.
 6. Continue for several turns, then mention the creations again. Confirm they persist and their details do not drift.
+7. Submit a Book inscription and deliberately inspect a generation that fails to emit an event.
+8. Confirm that Output returns a safe no-change message and retains the pending inscription.
+9. Press Retry without submitting another player action.
+10. Confirm that Context appends the same original instruction and retry-recovery guidance.
+11. Confirm that a valid retry creates exactly one record and one Story Card.
+12. Continue with ordinary interaction and confirm that the pending inscription is cleared.
 
 Keep Console Log and Inspect open during this test. A response that claims success without a valid internal event must not be treated as a passed test: the script should replace it with the safe no-change message.
 

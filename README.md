@@ -109,7 +109,7 @@ Story Cards are a secondary model-facing reference. `state.rpg` remains authorit
 
 ## Event protocol
 
-The AI emits one internal block at the end of its reply:
+The AI emits one internal event block as the first content in its reply, followed by visible narrative. Output extracts the event block before showing the response to the player.
 
 ```text
 [[BOB_EVENT_V1]]
@@ -119,7 +119,7 @@ The AI emits one internal block at the end of its reply:
 
 Supported operations are `create`, `update`, `remove`, and `clarify`. Supported kinds are `person`, `object`, and `reality_change`.
 
-Output rejects malformed, multiple, unbalanced, unsupported, or ungrounded events. A failed event restores the pre-event RPG state and removes internal event data from the visible reply. A missing event is never accepted as evidence that an inscription succeeded.
+Output rejects malformed, multiple, unbalanced, unsupported, or ungrounded events. A failed event restores the pre-event RPG state and removes internal event data from the visible reply. A missing event is never accepted as evidence that an inscription succeeded. A missing or invalid event preserves the original pending inscription for Retry. Context rebuilds the handoff for subsequent generations. A new player action replaces or clears an unsuccessful pending inscription. Successful application clears the pending marker.
 
 ## Scenario configuration
 
