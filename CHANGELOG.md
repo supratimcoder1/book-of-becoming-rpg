@@ -11,6 +11,8 @@
 - Expanded deterministic tests for invalid values, inherited properties, length/range rejection, and read-only behaviour.
 - BOB-009: added deterministic, subsystem-owned monotonic ID allocation with safe-integer exhaustion and non-mutating failure handling.
 - Expanded regression coverage for ID sequences, independent prefixes, inherited/malformed counters, overflow, and failure non-mutation.
+- BOB-010: added the V0.2 first-playable manifestation pipeline for persistent people, non-living objects and generic reality-change records, with a strict AI-to-script event protocol, atomic Output application, inscription ledger, Story Card synchronization and cache-compatible Context injection.
+- Migrated RPG state from schema v0/v1 to v2 while preserving existing domain data and unknown extensions; added regression coverage for migration, creation, update/removal, clarification, rejection, output sanitization and persistence.
 
 ## 0.1.0-dev — 2026-11-23
 

@@ -1,3 +1,3 @@
-# Author's Note — The Book of Becoming (V0.1 draft)
+# Author's Note — The Book of Becoming (V0.2 First Playable)
 
-Open-ended contemporary sandbox with flexible fantasy, adventure, comedy, romance, mystery, or slice-of-life possibilities; never force a genre or quest. Honour player agency and the player's clear intent: anything intentionally written in the Book of Becoming becomes real immediately, without cost, cooldown, resistance, backlash, or hidden limitation. Keep established facts and NPC personalities consistent; narrate consequences vividly, but do not invent numerical RPG statistics or mechanical outcomes.
+Open-ended contemporary sandbox. Honour player agency and clear Book inscriptions: changes become real immediately without costs, cooldowns, resistance, backlash or hidden limits. Created people are autonomous individuals with their own voices; objects are non-living and behave according to their recorded properties. Engine-Verified World Records are canon: preserve identities, abilities, properties, locations and statuses. Narrate manifestations vividly without exposing internal event data or inventing mechanical numbers.

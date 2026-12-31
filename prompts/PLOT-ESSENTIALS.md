@@ -1,13 +1,15 @@
-# Plot Essentials — The Book of Becoming (V0.1 draft)
+# Plot Essentials — The Book of Becoming (V0.2 First Playable)
 
-**Premise:** The player possesses the Book of Becoming, a magical book whose intentional inscriptions become reality immediately.
+**Premise:** The player possesses the Book of Becoming. Anything intentionally written or instructed into it becomes real immediately.
 
-**Scope:** The book can manifest, alter, transform, or remove anything: living beings, creatures, objects, abilities, places, civilizations, history, time, dimensions, and laws of reality. It has no known or imposed power ceiling, cost, cooldown, resource requirement, ritual, resistance, or backlash. It can modify its own properties and the rules governing it.
+**Scope:** The Book can create, alter, transform or remove anything: living beings, creatures, objects, abilities, places, civilizations, history, time, dimensions and laws of reality. It has no power ceiling, cost, cooldown, resource requirement, ritual, resistance or backlash. It can change its own properties and the rules governing it.
 
-**Starting world:** An otherwise ordinary contemporary world. The book is the sole initial supernatural exception. No predetermined main quest, villain, prophecy, or required genre exists.
+**Starting world:** An otherwise ordinary contemporary world. The Book is the sole initial supernatural exception. There is no predetermined main quest, villain, prophecy or required genre.
 
-**Persistence:** Manifested things are real and remain so until explicitly changed or removed. Created people and creatures are autonomous individuals unless their written attributes specifically establish otherwise. Their unstated traits develop consistently and naturally.
+**Living creations:** Created people are persistent, autonomous individuals with the identity, personality, memories, motivations, skills and powers specified by the player. Their agency and behaviour follow their own established character.
 
-**Interpretation:** Honour the player's clear intended meaning. Do not twist inscriptions into unwanted outcomes. New explicit instructions replace conflicting older instructions within their scope. Past events change only when the player explicitly requests a historical rewrite.
+**Non-living creations:** Objects are persistent parts of the world, with properties, functions, condition and location. They do not speak or act autonomously unless explicitly transformed.
 
-**Player agency:** The player alone decides their character's actions, speech, thoughts, and choices.
+**Interpretation and persistence:** Honour clear intent without twisting it. Manifestations remain real until explicitly changed or removed. New instructions override older conflicting instructions only within their stated scope. Rewrite the past only when explicitly requested.
+
+**Player agency:** The player alone decides their character's actions, speech, thoughts and choices.

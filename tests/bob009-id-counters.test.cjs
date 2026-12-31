@@ -105,14 +105,14 @@ test('accepts a persisted non-zero counter and continues rather than restarting'
 
 test('leaves schema version and unrelated counter namespaces alone', () => {
   const rpg = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     entities: { existing: true },
     reality: { existing: true },
     counters: { unrelated: 8 }
   };
   const result = sandbox.bobAllocateId(rpg.counters, 'entity', 'ent');
   assert.equal(result.id, 'ent-000001');
-  assert.equal(rpg.schemaVersion, 1);
+  assert.equal(rpg.schemaVersion, 2);
   assert.deepEqual(plain(rpg.entities), { existing: true });
   assert.deepEqual(plain(rpg.reality), { existing: true });
   assert.equal(rpg.counters.unrelated, 8);

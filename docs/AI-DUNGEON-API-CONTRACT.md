@@ -17,6 +17,22 @@ This document records platform behaviour that V0.1 may rely on. Re-check officia
 - Hooks run in isolated sandboxes with a 16 MB memory limit and a two-second execution timeout.
 - The `modifier(text)` call must remain the final line in each non-Library section.
 
+## Retry behaviour
+
+Verified against the current AI Dungeon scripting guide and live Adventure logs (2026-12-31).
+
+- Input runs after a player submits an action. A Retry rewrites the latest AI response and does not invoke Input.
+- Context runs before the Retry generation, and Output runs after the generated response.
+- `state` persists across script executions. A change made in Output can therefore be observed by the subsequent Retry's Context hook.
+- A failed inscription must not delete `state.rpg.runtime.pendingInscription`; otherwise Retry has no original instruction to reattach.
+- Context must rebuild the event handoff from the retained pending state on every generation attempt.
+- Use the original `pendingInscription.actionCount` for event timestamps. Do not use Retry's temporary `info.actionCount` as the original player action identity.
+- A new player-submitted action can replace or clear an unsuccessful pending inscription through Input.
+
+`info.actionCount` alone must not be used to classify Retry, rewind or redo. Community retry-aware scripting research documents temporary action-count changes during Retry and recommends per-entry script data for complete retry/rewind/redo support.
+
+The BOB-010 retry-recovery implementation preserves failed inscriptions in `state.rpg`. Full alternative-response selection and rewind/redo reconciliation remain separate history-management concerns.
+
 ## Persistent state and memory
 
 - `state` is documented as persistent across turns. Store all RPG-owned data under `state.rpg`; do not overwrite the root `state` or platform-owned keys.
